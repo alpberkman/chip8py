@@ -66,9 +66,9 @@ def make_square_wave(freq=44100, duration=0.1, volume=0.2, sample_rate=44100):
     return pygame.mixer.Sound(buffer=buf.tobytes())
 
 def main(args):
+    pygame.mixer.pre_init(frequency=44100, size=-16, channels=1, buffer=2048)
     pygame.init()
     pygame.display.set_caption("CHIP-8")
-    pygame.mixer.pre_init(frequency=44100, size=8, channels=1, buffer=2048)
     clock = pygame.time.Clock()
 
     if args.emu_type.lower() in ["basic", "b"]:

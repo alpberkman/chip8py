@@ -1,5 +1,5 @@
 from dataclasses import fields
-from chip8.instructions import match, Instr, Dud, Chain, Branch, Graphics, IxFX55
+from chip8.instructions import match, Instr, Dud, Chain, Branch, Graphics, IxFX33, IxFX55
 from chip8.io import Screen, Keyboard
 from pathlib import Path
 
@@ -18,7 +18,7 @@ class Emu:
 
     TIMER_FREQ = 60  # in Hz
     INSTR_FREQ = 600  # in Hz
-    RATIO = INSTR_FREQ / TIMER_FREQ
+    RATIO = INSTR_FREQ // TIMER_FREQ
 
     FONT = bytes([
         0xF0, 0x90, 0x90, 0x90, 0xF0, # 0
@@ -73,7 +73,8 @@ class Emu:
         self.it = 0
 
         self.release = 0
-        self.ctr = ratio
+        self.ratio = ratio
+        self.ctr = self.ratio
         self.dirty = 1
 
         self.quirk_vf_reset = quirk_vf_reset
@@ -105,10 +106,13 @@ class Emu:
     def tick(self):
         pass
 
+    def mem_written(self, beg: int, end: int):
+        pass
+
     def timer(self):
         self.ctr -= 1
-        if not self.ctr:
-            self.ctr = Emu.RATIO
+        if self.ctr <= 0:
+            self.ctr = self.ratio
             if self.dt:
                 self.dt -= 1
             if self.st:
@@ -186,6 +190,9 @@ class EmuPreDecoded(EmuInterpreter):
             if self.debug:
                 print(f"Decoding 0x{addr:06X}: {instr}")
 
+    def mem_written(self, beg: int, end: int):
+        self._build_cache(beg=beg & 0xFFFE, end=min(end, self.MEM_SIZE))
+
     def fetch(self) -> Instr:
         return self.cc[self.pc]
 
@@ -205,6 +212,12 @@ class EmuBasicBlock(EmuPreDecoded):
 
         self.bb = {}
 
+    def mem_written(self, beg: int, end: int):
+        super().mem_written(beg, end)
+        for k in list(self.bb):
+            if k < end and beg < k + self.INSTRUCTION_SIZE * len(self.bb[k].instrs):
+                del self.bb[k]
+
     def nnext(self, instr: Chain):
         n = self.INSTRUCTION_SIZE * len(instr.instrs)
         self.pc = (self.pc + n) & 0x0FFF
@@ -216,7 +229,7 @@ class EmuBasicBlock(EmuPreDecoded):
 
             beg = self.pc
             end = beg
-            while not isinstance(self.cc[end], (Branch, Graphics, IxFX55)):
+            while end < Emu.MEM_SIZE - self.INSTRUCTION_SIZE and not isinstance(self.cc[end], (Branch, Graphics, IxFX33, IxFX55)):
                 end += self.INSTRUCTION_SIZE
 
             self.bb[self.pc] = self.compose(*self.cc[beg : end + self.INSTRUCTION_SIZE])

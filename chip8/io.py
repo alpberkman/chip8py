@@ -53,7 +53,7 @@ class Screen(ByteArrayExtended):
                 n = self.height - yy
 
         for i in range(n):
-            bytei = emu.mem[emu.i + i]
+            bytei = emu.mem[(emu.i + i) % emu.MEM_SIZE]
             xxiu = xx // 8
             xxil = (xx + 8) % self.width // 8
             yyi = (yy + i) % self.height

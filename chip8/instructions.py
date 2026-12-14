@@ -463,6 +463,7 @@ class IxFX1E(Math):
 
     def eval(self, emu):
         emu.i += emu.v[self.x]
+        emu.i = emu.i % emu.MEM_SIZE
 
 
 @dataclass(frozen=True)
@@ -482,9 +483,10 @@ class IxFX33(Load):
     x: int
 
     def eval(self, emu):
-        emu.mem[emu.i + 0] = emu.v[self.x] // 100
-        emu.mem[emu.i + 1] = emu.v[self.x] // 10 % 10
-        emu.mem[emu.i + 2] = emu.v[self.x] % 10
+        emu.mem[(emu.i + 0) % emu.MEM_SIZE] = emu.v[self.x] // 100
+        emu.mem[(emu.i + 1) % emu.MEM_SIZE] = emu.v[self.x] // 10 % 10
+        emu.mem[(emu.i + 2) % emu.MEM_SIZE] = emu.v[self.x] % 10
+        emu.mem_written(emu.i, emu.i + 3)
 
 
 @dataclass(frozen=True)
@@ -495,18 +497,12 @@ class IxFX55(Load):
 
     def eval(self, emu):
         for i in range(self.x + 1):
-            emu.mem[emu.i + i] = emu.v[i]
-        
-        from chip8.emulator import EmuPreDecoded, EmuBasicBlock
-        if isinstance(emu, (EmuPreDecoded, EmuBasicBlock)):
-            emu._build_cache(beg=emu.i & 0xFFFE, end=emu.i + self.x + 1)
-        if isinstance(emu, EmuBasicBlock):
-            for k in list(emu.bb.keys()):
-                if  k <= emu.i and emu.i + self.x + 1 <= k + 2*len(emu.bb[k].instrs):
-                    del self.bb[k]
+            emu.mem[(emu.i + i) % emu.MEM_SIZE] = emu.v[i]
+        emu.mem_written(emu.i, emu.i + self.x + 1)
 
         if emu.quirk_memory:
             emu.i += self.x + 1
+            emu.i = emu.i % emu.MEM_SIZE
 
 
 @dataclass(frozen=True)
@@ -517,9 +513,10 @@ class IxFX65(Load):
 
     def eval(self, emu):
         for i in range(self.x + 1):
-            emu.v[i] = emu.mem[emu.i + i]
+            emu.v[i] = emu.mem[(emu.i + i) % emu.MEM_SIZE]
         if emu.quirk_memory:
             emu.i += self.x + 1
+            emu.i = emu.i % emu.MEM_SIZE
 
 
 def match(opcode: int | str) -> Instr:
