@@ -1,3 +1,4 @@
+from dataclasses import fields
 from chip8.instructions import match, Instr, Dud, Chain, Branch, Graphics, IxFX55
 from chip8.io import Screen, Keyboard
 from pathlib import Path
@@ -145,7 +146,7 @@ class EmuInterpreter(Emu):
         instr = match(opcode)
         kwargs = {"opcode": opcode, "x": x, "y": y, "n": n, "nn": nn, "nnn": nnn}
 
-        return instr(**kwargs)
+        return instr(**{f.name: kwargs[f.name] for f in fields(instr)})
 
     def execute(self, instr: Instr):
         instr.eval(self)

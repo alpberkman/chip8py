@@ -1,3 +1,4 @@
+from dataclasses import dataclass, fields
 from functools import reduce
 from random import randint
 
@@ -12,12 +13,12 @@ class OpcodeTypeError(TypeError):
         super().__init__(f"Opcode {opcode} cannot be converted to an Instruction")
 
 
+@dataclass(frozen=True)
 class Instr:
     id = None
     name = "BASE"
 
-    def __init__(self, opcode: int, **kwargs):
-        self.opcode = opcode
+    opcode: int
 
     def eval(self, emu):
         raise OpcodeNotImplementedError(self)
@@ -32,20 +33,18 @@ class Instr:
         if self.id is not None:
             l.append(f"[{self.id}|{hex(self.opcode)}]")
 
-        for arg in ["x", "y", "n", "nn", "nnn"]:
-            if arg in vars(self):
-                l.append(f"{arg.upper()}: {self.__dict__[arg]}")
+        for f in fields(self)[1:]:
+            l.append(f"{f.name.upper()}: {getattr(self, f.name)}")
 
         return " ".join(l)
 
 
 class Chain(Instr):
-    id = None
     name = "CHN"
     seperator = "  "
+    opcode = None
 
-    def __init__(self, *instrs: Instr, **kwargs):
-        super().__init__(None, **kwargs)
+    def __init__(self, *instrs: Instr):
         self.instrs = instrs
 
     def eval(self, emu):
@@ -64,52 +63,50 @@ class Chain(Instr):
         return "\n".join(lines)
 
 
+@dataclass(frozen=True)
 class Dud(Instr):
-    id = None
     name = "DUD"
-
-    def __init__(self, opcode: int, **kwargs):
-        super().__init__(opcode, **kwargs)
 
     def eval(self, emu):
         pass
 
 
+@dataclass(frozen=True)
 class Debug(Instr):
-    id = None
     name = "DEBUG"
-
-    def __init__(
-        self, opcode: int, x: int, y: int, n: int, nn: int, nnn: int, **kwargs
-    ):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
-        self.n = n
-        self.nn = nn
-        self.nnn = nnn
+    x: int
+    y: int
+    n: int
+    nn: int
+    nnn: int
 
 
+@dataclass(frozen=True)
 class Branch(Instr):
     name = "BRANCH"
 
 
+@dataclass(frozen=True)
 class Bitwise(Instr):
     name = "BITWISE"
 
 
+@dataclass(frozen=True)
 class Math(Instr):
     name = "MATH"
 
 
+@dataclass(frozen=True)
 class Load(Instr):
     name = "LOAD"
 
 
+@dataclass(frozen=True)
 class Graphics(Instr):
     name = "GRAPHICS"
 
 
+@dataclass(frozen=True)
 class Ix00E0(Graphics):
     id = "00E0"
     name = "CLS"
@@ -119,6 +116,7 @@ class Ix00E0(Graphics):
         emu.dirty = 1
 
 
+@dataclass(frozen=True)
 class Ix00EE(Branch):
     id = "00EE"
     name = "RET"
@@ -127,120 +125,102 @@ class Ix00EE(Branch):
         emu.pc = emu.stack.pop()
 
 
+@dataclass(frozen=True)
 class Ix1NNN(Branch):
     id = "1NNN"
     name = "JP"
-
-    def __init__(self, opcode: int, nnn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.nnn = nnn
+    nnn: int
 
     def eval(self, emu):
         emu.pc = self.nnn
 
 
+@dataclass(frozen=True)
 class Ix2NNN(Branch):
     id = "2NNN"
     name = "CALL"
-
-    def __init__(self, opcode: int, nnn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.nnn = nnn
+    nnn: int
 
     def eval(self, emu):
         emu.stack.append(emu.pc)
         emu.pc = self.nnn
 
 
+@dataclass(frozen=True)
 class Ix3XNN(Branch):
     id = "3XNN"
     name = "SE"
-
-    def __init__(self, opcode: int, x: int, nn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nn = nn
+    x: int
+    nn: int
 
     def eval(self, emu):
         if emu.v[self.x] == self.nn:
             emu.next()
 
 
+@dataclass(frozen=True)
 class Ix4XNN(Branch):
     id = "4XNN"
     name = "SNE"
-
-    def __init__(self, opcode: int, x: int, nn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nn = nn
+    x: int
+    nn: int
 
     def eval(self, emu):
         if emu.v[self.x] != self.nn:
             emu.next()
 
 
+@dataclass(frozen=True)
 class Ix5XY0(Branch):
     id = "5XY0"
     name = "SE"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         if emu.v[self.x] == emu.v[self.y]:
             emu.next()
 
 
+@dataclass(frozen=True)
 class Ix6XNN(Load):
     id = "6XNN"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, nn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nn = nn
+    x: int
+    nn: int
 
     def eval(self, emu):
         emu.v[self.x] = self.nn
 
 
+@dataclass(frozen=True)
 class Ix7XNN(Math):
     id = "7XNN"
     name = "ADD"
-
-    def __init__(self, opcode: int, x: int, nn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nn = nn
+    x: int
+    nn: int
 
     def eval(self, emu):
         emu.v[self.x] = (emu.v[self.x] + self.nn) & 0xFF
 
 
+@dataclass(frozen=True)
 class Ix8XY0(Load):
     id = "8XY0"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         emu.v[self.x] = emu.v[self.y]
 
 
+@dataclass(frozen=True)
 class Ix8XY1(Bitwise):
     id = "8XY1"
     name = "OR"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         emu.v[self.x] |= emu.v[self.y]
@@ -248,14 +228,12 @@ class Ix8XY1(Bitwise):
             emu.v[0xF] = 0
 
 
+@dataclass(frozen=True)
 class Ix8XY2(Bitwise):
     id = "8XY2"
     name = "AND"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         emu.v[self.x] &= emu.v[self.y]
@@ -263,14 +241,12 @@ class Ix8XY2(Bitwise):
             emu.v[0xF] = 0
 
 
+@dataclass(frozen=True)
 class Ix8XY3(Bitwise):
     id = "8XY3"
     name = "XOR"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         emu.v[self.x] ^= emu.v[self.y]
@@ -278,28 +254,24 @@ class Ix8XY3(Bitwise):
             emu.v[0xF] = 0
 
 
+@dataclass(frozen=True)
 class Ix8XY4(Math):
     id = "8XY4"
     name = "ADD"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         emu.v[self.x] = (emu.v[self.x] + emu.v[self.y]) & 0xFF
         emu.v[0xF] = emu.v[self.x] < emu.v[self.y]
 
 
+@dataclass(frozen=True)
 class Ix8XY5(Math):
     id = "8XY5"
     name = "SUB"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         flag = emu.v[self.x] >= emu.v[self.y]
@@ -307,14 +279,12 @@ class Ix8XY5(Math):
         emu.v[0xF] = flag
 
 
+@dataclass(frozen=True)
 class Ix8XY6(Bitwise):
     id = "8XY6"
     name = "SHR"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         if not emu.quirk_shifting:
@@ -324,14 +294,12 @@ class Ix8XY6(Bitwise):
         emu.v[0xF] = flag
 
 
+@dataclass(frozen=True)
 class Ix8XY7(Math):
     id = "8XY7"
     name = "SUBN"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         flag = emu.v[self.y] >= emu.v[self.x]
@@ -339,14 +307,12 @@ class Ix8XY7(Math):
         emu.v[0xF] = flag
 
 
+@dataclass(frozen=True)
 class Ix8XYE(Bitwise):
     id = "8XYE"
     name = "SHL"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         if not emu.quirk_shifting:
@@ -356,40 +322,34 @@ class Ix8XYE(Bitwise):
         emu.v[0xF] = flag
 
 
+@dataclass(frozen=True)
 class Ix9XY0(Branch):
     id = "9XY0"
     name = "SNE"
-
-    def __init__(self, opcode: int, x: int, y: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
+    x: int
+    y: int
 
     def eval(self, emu):
         if emu.v[self.x] != emu.v[self.y]:
             emu.next()
 
 
+@dataclass(frozen=True)
 class IxANNN(Load):
     id = "ANNN"
     name = "LD"
-
-    def __init__(self, opcode: int, nnn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.nnn = nnn
+    nnn: int
 
     def eval(self, emu):
         emu.i = self.nnn
 
 
+@dataclass(frozen=True)
 class IxBNNN(Branch):
     id = "BNNN"
     name = "JP"
-
-    def __init__(self, opcode: int, x: int, nnn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nnn = nnn
+    x: int
+    nnn: int
 
     def eval(self, emu):
         if emu.quirk_jumping:
@@ -398,41 +358,35 @@ class IxBNNN(Branch):
             emu.pc = self.nnn + emu.v[0x0]
 
 
+@dataclass(frozen=True)
 class IxCXNN(Load):
     id = "CXNN"
     name = "RND"
-
-    def __init__(self, opcode: int, x: int, nn: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.nn = nn
+    x: int
+    nn: int
 
     def eval(self, emu):
         emu.v[self.x] = self.nn & randint(0, 255)
 
 
+@dataclass(frozen=True)
 class IxDXYN(Graphics):
     id = "DXYN"
     name = "DRW"
-
-    def __init__(self, opcode: int, x: int, y: int, n: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
-        self.y = y
-        self.n = n
+    x: int
+    y: int
+    n: int
 
     def eval(self, emu):
         emu.scr.draw(emu, self.x, self.y, self.n)
         emu.dirty = 1
 
 
+@dataclass(frozen=True)
 class IxEX9E(Branch):
     id = "EX9E"
     name = "SKP"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         vx = emu.v[self.x]
@@ -440,13 +394,11 @@ class IxEX9E(Branch):
             emu.next()
 
 
+@dataclass(frozen=True)
 class IxEXA1(Branch):
     id = "EXA1"
     name = "SKNP"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         vx = emu.v[self.x]
@@ -454,25 +406,21 @@ class IxEXA1(Branch):
             emu.next()
 
 
+@dataclass(frozen=True)
 class IxFX07(Load):
     id = "FX07"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.v[self.x] = emu.dt
 
 
+@dataclass(frozen=True)
 class IxFX0A(Branch):
     id = "FX0A"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         if any(emu.kbd):
@@ -487,61 +435,51 @@ class IxFX0A(Branch):
                 emu.unnext()
 
 
+@dataclass(frozen=True)
 class IxFX15(Load):
     id = "FX15"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.dt = emu.v[self.x]
 
 
+@dataclass(frozen=True)
 class IxFX18(Load):
     id = "FX18"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.st = emu.v[self.x]
 
 
+@dataclass(frozen=True)
 class IxFX1E(Math):
     id = "FX1E"
     name = "ADD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.i += emu.v[self.x]
 
 
+@dataclass(frozen=True)
 class IxFX29(Load):
     id = "FX29"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.i = emu.v[self.x] * 5
 
 
+@dataclass(frozen=True)
 class IxFX33(Load):
     id = "FX33"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         emu.mem[emu.i + 0] = emu.v[self.x] // 100
@@ -549,13 +487,11 @@ class IxFX33(Load):
         emu.mem[emu.i + 2] = emu.v[self.x] % 10
 
 
+@dataclass(frozen=True)
 class IxFX55(Load):
     id = "FX55"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         for i in range(self.x + 1):
@@ -573,13 +509,11 @@ class IxFX55(Load):
             emu.i += self.x + 1
 
 
+@dataclass(frozen=True)
 class IxFX65(Load):
     id = "FX65"
     name = "LD"
-
-    def __init__(self, opcode: int, x: int, **kwargs):
-        super().__init__(opcode, **kwargs)
-        self.x = x
+    x: int
 
     def eval(self, emu):
         for i in range(self.x + 1):
